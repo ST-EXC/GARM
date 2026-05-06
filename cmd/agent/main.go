@@ -1,3 +1,16 @@
+// Package main 是 GARM Agent 的命令行入口。
+//
+// 基于 Cobra 命令行框架，支持以下子命令：
+//   - chat:     启动交互式对话（ReAct 循环）
+//   - validate: 验证配置文件完整性
+//   - version:  显示版本号
+//
+// 全局参数：
+//   --config / -c  指定配置文件路径（默认 config.yaml）
+//
+// 执行流程：
+//   1. PersistentPreRunE 加载配置（所有子命令共享）
+//   2. 根据子命令分发到对应 RunE 处理函数
 package main
 
 import (
@@ -13,6 +26,8 @@ var (
 	cfg        *config.Config
 )
 
+// rootCmd 是命令树的根节点。
+// PersistentPreRunE 在所有子命令之前执行，负责加载全局配置。
 var rootCmd = &cobra.Command{
 	Use:   "agent-rag-mcp",
 	Short: "GARM - 基于 DeepSeek + RAG + MCP 的智能知识助手 Agent 系统",
@@ -29,6 +44,8 @@ var rootCmd = &cobra.Command{
 	},
 }
 
+// chatCmd 启动交互式对话模式。
+// 当前为占位实现，后续阶段将接入完整的 ReAct 循环、RAG 检索和 MCP 工具调用。
 var chatCmd = &cobra.Command{
 	Use:   "chat",
 	Short: "启动交互式对话",
@@ -50,6 +67,7 @@ var chatCmd = &cobra.Command{
 	},
 }
 
+// versionCmd 输出版本号。
 var versionCmd = &cobra.Command{
 	Use:   "version",
 	Short: "显示版本信息",
@@ -58,6 +76,7 @@ var versionCmd = &cobra.Command{
 	},
 }
 
+// validateCmd 验证配置文件并打印解析结果，用于调试配置加载是否正确。
 var validateCmd = &cobra.Command{
 	Use:   "validate",
 	Short: "验证配置文件是否有效",
@@ -85,7 +104,9 @@ var validateCmd = &cobra.Command{
 	},
 }
 
+// init 在 main 之前执行，注册所有子命令和全局 flag。
 func init() {
+	// --config / -c：指定配置文件路径
 	rootCmd.PersistentFlags().StringVarP(&configPath, "config", "c", "config.yaml", "配置文件路径")
 	rootCmd.AddCommand(chatCmd)
 	rootCmd.AddCommand(versionCmd)
