@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/spf13/viper"
@@ -36,12 +37,24 @@ func (c *LLMConfig) EffectiveAPIKey() string {
 	if c.APIKey != "" {
 		return c.APIKey
 	}
-	return viper.GetString("DEEPSEEK_API_KEY")
+	if v := os.Getenv("GARM_LLM_API_KEY"); v != "" {
+		return v
+	}
+	if v := os.Getenv("DEEPSEEK_API_KEY"); v != "" {
+		return v
+	}
+	if v := os.Getenv("OPENAI_API_KEY"); v != "" {
+		return v
+	}
+	return ""
 }
 
 func (c *LLMConfig) EffectiveBaseURL() string {
 	if c.BaseURL != "" {
 		return c.BaseURL
+	}
+	if v := os.Getenv("GARM_LLM_BASE_URL"); v != "" {
+		return v
 	}
 	return "https://api.deepseek.com"
 }
@@ -64,7 +77,13 @@ func (c *EmbeddingConfig) EffectiveAPIKey() string {
 	if c.APIKey != "" {
 		return c.APIKey
 	}
-	return viper.GetString("OPENAI_API_KEY")
+	if v := os.Getenv("GARM_RAG_EMBEDDING_API_KEY"); v != "" {
+		return v
+	}
+	if v := os.Getenv("OPENAI_API_KEY"); v != "" {
+		return v
+	}
+	return c.APIKey
 }
 
 type QdrantConfig struct {
