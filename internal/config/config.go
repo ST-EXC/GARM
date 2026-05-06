@@ -16,14 +16,34 @@ type Config struct {
 	Session SessionConfig `mapstructure:"session"`
 }
 
+type ThinkingConfig struct {
+	Type           string `mapstructure:"type"`
+	ReasoningEffort string `mapstructure:"reasoning_effort"`
+}
+
 type LLMConfig struct {
-	Provider    string        `mapstructure:"provider"`
-	Model       string        `mapstructure:"model"`
-	APIKey      string        `mapstructure:"api_key"`
-	BaseURL     string        `mapstructure:"base_url"`
-	Temperature float64       `mapstructure:"temperature"`
-	MaxTokens   int           `mapstructure:"max_tokens"`
-	Timeout     time.Duration `mapstructure:"timeout"`
+	Provider        string         `mapstructure:"provider"`
+	Model           string         `mapstructure:"model"`
+	APIKey          string         `mapstructure:"api_key"`
+	BaseURL         string         `mapstructure:"base_url"`
+	MaxTokens       int            `mapstructure:"max_tokens"`
+	Timeout         time.Duration  `mapstructure:"timeout"`
+	Thinking        ThinkingConfig `mapstructure:"thinking"`
+	StrictToolCalls bool           `mapstructure:"strict_tool_calls"`
+}
+
+func (c *LLMConfig) EffectiveAPIKey() string {
+	if c.APIKey != "" {
+		return c.APIKey
+	}
+	return viper.GetString("DEEPSEEK_API_KEY")
+}
+
+func (c *LLMConfig) EffectiveBaseURL() string {
+	if c.BaseURL != "" {
+		return c.BaseURL
+	}
+	return "https://api.deepseek.com"
 }
 
 type RAGConfig struct {
@@ -40,6 +60,13 @@ type EmbeddingConfig struct {
 	BaseURL  string `mapstructure:"base_url"`
 }
 
+func (c *EmbeddingConfig) EffectiveAPIKey() string {
+	if c.APIKey != "" {
+		return c.APIKey
+	}
+	return viper.GetString("OPENAI_API_KEY")
+}
+
 type QdrantConfig struct {
 	Host       string `mapstructure:"host"`
 	Port       int    `mapstructure:"port"`
@@ -49,8 +76,8 @@ type QdrantConfig struct {
 }
 
 type MCPConfig struct {
-	Servers          []MCPServerConfig `mapstructure:"servers"`
-	ToolCallTimeout  time.Duration     `mapstructure:"tool_call_timeout"`
+	Servers         []MCPServerConfig `mapstructure:"servers"`
+	ToolCallTimeout time.Duration     `mapstructure:"tool_call_timeout"`
 }
 
 type MCPServerConfig struct {
@@ -75,21 +102,27 @@ func Load(configPath string) (*Config, error) {
 	v.SetConfigFile(configPath)
 	v.SetConfigType("yaml")
 
-	v.SetDefault("llm.provider", "openai")
-	v.SetDefault("llm.model", "gpt-4o-mini")
-	v.SetDefault("llm.temperature", 0.7)
+	v.SetDefault("llm.provider", "deepseek")
+	v.SetDefault("llm.model", "deepseek-v4-pro")
+	v.SetDefault("llm.base_url", "https://api.deepseek.com")
 	v.SetDefault("llm.max_tokens", 4096)
 	v.SetDefault("llm.timeout", "120s")
+	v.SetDefault("llm.thinking.type", "enabled")
+	v.SetDefault("llm.thinking.reasoning_effort", "high")
+	v.SetDefault("llm.strict_tool_calls", false)
+
 	v.SetDefault("rag.chunk_size", 1000)
 	v.SetDefault("rag.chunk_overlap", 200)
 	v.SetDefault("rag.top_k", 5)
 	v.SetDefault("rag.embedding.provider", "openai")
 	v.SetDefault("rag.embedding.model", "text-embedding-3-small")
+
 	v.SetDefault("qdrant.host", "localhost")
 	v.SetDefault("qdrant.port", 6334)
 	v.SetDefault("qdrant.collection", "documents")
 	v.SetDefault("qdrant.vector_size", 1536)
 	v.SetDefault("qdrant.use_tls", false)
+
 	v.SetDefault("mcp.tool_call_timeout", "30s")
 	v.SetDefault("agent.max_steps", 10)
 	v.SetDefault("session.max_history", 20)

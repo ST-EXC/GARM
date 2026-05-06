@@ -1,25 +1,29 @@
 # GARM (Go Agent RAG MCP) 配置文件
+# 使用 DeepSeek API（兼容 OpenAI 格式），优先读取环境变量
 
 # LLM 配置
 llm:
-  provider: openai        # openai 或 ollama
-  model: gpt-4o-mini      # 模型名称
-  api_key: ""             # OpenAI API Key（优先使用环境变量 OPENAI_API_KEY）
-  base_url: ""            # 自定义 API 地址（Ollama 填写 http://localhost:11434/v1）
-  temperature: 0.7
+  provider: deepseek                        # deepseek / openai / ollama
+  model: deepseek-v4-pro                    # deepseek-v4-pro / deepseek-v4-flash
+  api_key: "sk-5a00ca6ba70a4504a4835fdd52ff231f"                               # DeepSeek API Key（优先读取环境变量 DEEPSEEK_API_KEY）
+  base_url: "https://api.deepseek.com"      # DeepSeek API 地址
   max_tokens: 4096
-  timeout: 120s           # 请求超时时间
+  timeout: 120s                             # 请求超时时间
+  thinking:
+    type: enabled                           # enabled / disabled（思考模式开关）
+    reasoning_effort: high                  # high / max（思考强度）
+  strict_tool_calls: false                  # 是否启用 strict Function Calling（Beta）
 
 # RAG 配置
 rag:
   embedding:
-    provider: openai                          # openai 或 ollama
-    model: text-embedding-3-small            # Embedding 模型
-    api_key: ""                               # 与 LLM 共用时留空
-    base_url: ""                              # 与 LLM 共用时留空
-  chunk_size: 1000                            # 文本切分大小（字符数）
-  chunk_overlap: 200                          # 文本重叠大小
-  top_k: 5                                    # 检索返回的最大片段数
+    provider: openai                        # Embedding 提供商（DeepSeek 暂不支持 Embedding，使用 OpenAI）
+    model: text-embedding-3-small           # Embedding 模型
+    api_key: ""                             # API Key（留空则复用 LLM 的 api_key）
+    base_url: ""                            # API 地址（留空使用 OpenAI 默认地址）
+  chunk_size: 1000
+  chunk_overlap: 200
+  top_k: 5
   separators:
     - "\n\n"
     - "\n"
@@ -32,24 +36,24 @@ rag:
 qdrant:
   host: localhost
   port: 6334
-  collection: documents                       # Collection 名称
-  vector_size: 1536                           # 向量维度（text-embedding-3-small 为 1536）
-  use_tls: false                              # 是否使用 TLS
+  collection: documents
+  vector_size: 1536                         # text-embedding-3-small 为 1536 维
+  use_tls: false
 
 # MCP 工具服务器配置
 mcp:
   servers:
     - name: local-tools
-      command: agent-rag-mcp-server           # MCP Server 可执行文件
+      command: agent-rag-mcp-server
       args: []
       env: []
-  tool_call_timeout: 30s                      # 单次工具调用超时
+  tool_call_timeout: 30s
 
 # Agent 配置
 agent:
-  max_steps: 10                               # ReAct 循环最大步数
-  system_prompt: ""                           # 自定义 System Prompt（留空使用默认值）
+  max_steps: 10
+  system_prompt: ""
 
 # 会话配置
 session:
-  max_history: 20                             # 保留的最大消息数（超过后截断）
+  max_history: 20
