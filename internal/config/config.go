@@ -1,16 +1,18 @@
 // Package config 负责加载和管理 GARM 的全部配置。
 //
 // 配置来源（按优先级从高到低）：
-//   1. config.yaml 文件中的显式值
-//   2. Viper 自动绑定的 GARM_ 前缀环境变量（如 GARM_AGENT_MAX_STEPS）
-//   3. EffectiveAPIKey() 方法中的专用环境变量回退（如 DEEPSEEK_API_KEY）
-//   4. 代码中的硬编码默认值
+//  1. config.yaml 文件中的显式值
+//  2. Viper 自动绑定的 GARM_ 前缀环境变量（如 GARM_AGENT_MAX_STEPS）
+//  3. EffectiveAPIKey() 方法中的专用环境变量回退（如 DEEPSEEK_API_KEY）
+//  4. 代码中的硬编码默认值
 //
 // 敏感的 API Key 支持多级环境变量回退，避免在配置文件中明文保存。
 package config
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"time"
 
@@ -30,8 +32,8 @@ type Config struct {
 // ThinkingConfig DeepSeek 思考模式配置。
 // 思考模式下模型会先输出思维链，再给出最终答案，显著提升推理质量。
 type ThinkingConfig struct {
-	Type            string `mapstructure:"type"`              // "enabled" 或 "disabled"
-	ReasoningEffort string `mapstructure:"reasoning_effort"`  // "high" 或 "max"
+	Type            string `mapstructure:"type"`             // "enabled" 或 "disabled"
+	ReasoningEffort string `mapstructure:"reasoning_effort"` // "high" 或 "max"
 }
 
 // LLMConfig 大语言模型相关配置。
@@ -48,7 +50,8 @@ type LLMConfig struct {
 }
 
 // EffectiveAPIKey 按优先级获取可用的 API Key：
-//   config.yaml api_key → $GARM_LLM_API_KEY → $DEEPSEEK_API_KEY → $OPENAI_API_KEY
+//
+//	config.yaml api_key → $GARM_LLM_API_KEY → $DEEPSEEK_API_KEY → $OPENAI_API_KEY
 func (c *LLMConfig) EffectiveAPIKey() string {
 	if c.APIKey != "" {
 		return c.APIKey
@@ -66,7 +69,8 @@ func (c *LLMConfig) EffectiveAPIKey() string {
 }
 
 // EffectiveBaseURL 按优先级获取 Base URL：
-//   config.yaml base_url → $GARM_LLM_BASE_URL → "https://api.deepseek.com"
+//
+//	config.yaml base_url → $GARM_LLM_BASE_URL → "https://api.deepseek.com"
 func (c *LLMConfig) EffectiveBaseURL() string {
 	if c.BaseURL != "" {
 		return c.BaseURL
@@ -95,7 +99,8 @@ type EmbeddingConfig struct {
 }
 
 // EffectiveAPIKey 按优先级获取 Embedding 的 API Key：
-//   config.yaml → $GARM_RAG_EMBEDDING_API_KEY → $OPENAI_API_KEY
+//
+//	config.yaml → $GARM_RAG_EMBEDDING_API_KEY → $OPENAI_API_KEY
 func (c *EmbeddingConfig) EffectiveAPIKey() string {
 	if c.APIKey != "" {
 		return c.APIKey
@@ -115,43 +120,43 @@ type QdrantConfig struct {
 	Host       string `mapstructure:"host"`
 	Port       int    `mapstructure:"port"`
 	Collection string `mapstructure:"collection"`  // Collection 名称
-	VectorSize int    `mapstructure:"vector_size"`  // 向量维度（text-embedding-3-small = 1536）
+	VectorSize int    `mapstructure:"vector_size"` // 向量维度（text-embedding-3-small = 1536）
 	UseTLS     bool   `mapstructure:"use_tls"`
 }
 
 // MCPConfig MCP 工具调用客户端配置。
 type MCPConfig struct {
-	Servers          []MCPServerConfig `mapstructure:"servers"`            // 连接的 MCP Server 列表
-	ToolCallTimeout  time.Duration     `mapstructure:"tool_call_timeout"`  // 单次工具调用超时
+	Servers         []MCPServerConfig `mapstructure:"servers"`           // 连接的 MCP Server 列表
+	ToolCallTimeout time.Duration     `mapstructure:"tool_call_timeout"` // 单次工具调用超时
 }
 
 // MCPServerConfig 单个 MCP Server 的连接定义。
 // Command 为可执行文件路径，Agent 通过 stdio 启动子进程与之通信。
 type MCPServerConfig struct {
-	Name    string            `mapstructure:"name"`     // Server 标识名
-	Command string            `mapstructure:"command"`  // 可执行文件
-	Args    []string          `mapstructure:"args"`     // 启动参数
-	Env     map[string]string `mapstructure:"env"`      // 额外环境变量
+	Name    string            `mapstructure:"name"`    // Server 标识名
+	Command string            `mapstructure:"command"` // 可执行文件
+	Args    []string          `mapstructure:"args"`    // 启动参数
+	Env     map[string]string `mapstructure:"env"`     // 额外环境变量
 }
 
 // AgentConfig Agent 核心行为的调优参数。
 type AgentConfig struct {
-	MaxSteps     int    `mapstructure:"max_steps"`      // ReAct 循环最大步数，防止无限循环
-	SystemPrompt string `mapstructure:"system_prompt"`   // 自定义 System Prompt（空则用默认）
+	MaxSteps     int    `mapstructure:"max_steps"`     // ReAct 循环最大步数，防止无限循环
+	SystemPrompt string `mapstructure:"system_prompt"` // 自定义 System Prompt（空则用默认）
 }
 
 // SessionConfig 会话记忆管理配置。
 type SessionConfig struct {
-	MaxHistory int `mapstructure:"max_history"`  // 保留的最近消息数，超过则截断
+	MaxHistory int `mapstructure:"max_history"` // 保留的最近消息数，超过则截断
 }
 
 // Load 从指定路径的 YAML 文件加载配置。
 //
 // 加载流程：
-//   1. 设置所有字段的默认值
-//   2. 绑定 GARM_ 前缀的环境变量（如 GARM_AGENT_MAX_STEPS 覆写 agent.max_steps）
-//   3. 读取 YAML 配置文件（不存在时使用全默认值）
-//   4. 反序列化到 Config 结构体
+//  1. 设置所有字段的默认值
+//  2. 绑定 GARM_ 前缀的环境变量（如 GARM_AGENT_MAX_STEPS 覆写 agent.max_steps）
+//  3. 读取 YAML 配置文件（不存在时使用全默认值）
+//  4. 反序列化到 Config 结构体
 func Load(configPath string) (*Config, error) {
 	v := viper.New()
 
@@ -190,7 +195,8 @@ func Load(configPath string) (*Config, error) {
 
 	// 读取 YAML 文件（文件不存在时不报错，使用默认值）
 	if err := v.ReadInConfig(); err != nil {
-		if _, ok := err.(viper.ConfigFileNotFoundError); !ok {
+		var pathErr *fs.PathError
+		if !errors.As(err, &pathErr) {
 			return nil, fmt.Errorf("read config: %w", err)
 		}
 	}
